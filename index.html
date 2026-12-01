@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Horizon Haulers - 3D Truck Simulator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="window.__threeFailed=true"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: 'Inter', sans-serif;
+        }
+        #game-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        .font-digital {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .hud-panel {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+        .touch-btn {
+            background: rgba(30, 41, 59, 0.85);
+            border: 2px solid rgba(148, 163, 184, 0.4);
+            border-radius: 16px;
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.05s, background-color 0.1s;
+            touch-action: manipulation;
+        }
+        .touch-btn:active, .touch-btn.active {
+            transform: scale(0.94);
+            background: rgba(56, 189, 248, 0.4);
+            border-color: #38bdf8;
+        }
+        /* Custom scrollbar for job board */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- 3D WebGL Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top HUD Bar -->
+    <div id="top-hud" class="fixed top-0 left-0 right-0 z-10 p-3 md:p-4 flex flex-wrap justify-between items-start gap-2 pointer-events-none">
+        
+        <!-- Left: Navigation & Job Status -->
+        <div class="hud-panel rounded-xl p-3 pointer-events-auto flex flex-col gap-1 min-w-[220px] max-w-xs">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-1">
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path></svg>
+                    GPS Navigator
+                </span>
+                <span id="distance-display" class="font-digital text-xs text-amber-400 font-bold">-- m</span>
+            </div>
+            <div id="mission-title" class="text-sm font-bold text-white truncate">No Active Contract</div>
+            <div id="mission-desc" class="text-xs text-slate-300">Open Freight Market to pick a job.</div>
+            
+            <!-- Directional Compass Arrow -->
+            <div class="mt-1 flex items-center gap-2 bg-slate-900/80 rounded-lg p-1.5 border border-slate-700/60">
+                <div class="w-7 h-7 rounded-full bg-slate-800 flex items-center justify-center border border-sky-500/50">
+                    <svg id="gps-arrow" class="w-4 h-4 text-sky-400 transition-transform duration-75" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M10 3a1 1 0 01.894.553l5 10a1 1 0 01-1.341 1.341L10 12.618l-4.553 2.276a1 1 0 01-1.341-1.341l5-10A1 1 0 0110 3z" clip-rule="evenodd" />
+                    </svg>
+                </div>
+                <span id="gps-hint" class="text-xs text-slate-300 font-medium">Follow compass to target</span>
+            </div>
+        </div>
+
+        <!-- Center: Action Buttons -->
+        <div class="flex flex-wrap gap-2 pointer-events-auto">
+            <button id="btn-jobs" class="hud-panel hover:bg-slate-800 active:scale-95 transition px-3 py-2 rounded-xl text-xs md:text-sm font-bold text-sky-300 flex items-center gap-1.5 cursor-pointer">
+                <span>📦</span> Freight Market
+            </button>
+            <button id="btn-hitch" class="hud-panel hover:bg-slate-800 active:scale-95 transition px-3 py-2 rounded-xl text-xs md:text-sm font-bold text-amber-300 flex items-center gap-1.5 cursor-pointer">
+                <span>🔗</span> <span id="hitch-text">Attach Trailer</span>
+            </button>
+            <button id="btn-camera" class="hud-panel hover:bg-slate-800 active:scale-95 transition px-3 py-2 rounded-xl text-xs md:text-sm font-bold text-emerald-300 flex items-center gap-1.5 cursor-pointer">
+                <span>🎥</span> <span id="cam-text">Chase Cam</span>
+            </button>
+            <button id="btn-lights" class="hud-panel hover:bg-slate-800 active:scale-95 transition px-3 py-2 rounded-xl text-xs md:text-sm font-bold text-yellow-200 flex items-center gap-1.5 cursor-pointer">
+                <span>💡</span> Lights
+            </button>
+            <button id="btn-audio" class="hud-panel hover:bg-slate-800 active:scale-95 transition px-3 py-2 rounded-xl text-xs md:text-sm font-bold text-purple-300 flex items-center gap-1.5 cursor-pointer">
+                <span>🔊</span> <span id="audio-text">Sound: OFF</span>
+            </button>
+        </div>
+
+        <!-- Right: Wallet & Minimap -->
+        <div class="flex items-start gap-2 pointer-events-auto">
+            <div class="hud-panel rounded-xl p-3 flex flex-col items-end">
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Company Balance</span>
+                <span id="money-display" class="font-digital text-lg md:text-xl font-black text-emerald-400">$2,500</span>
+                <div class="flex items-center gap-2 mt-1 text-xs">
+                    <span class="text-slate-400">Deliveries:</span>
+                    <span id="deliveries-display" class="font-bold text-white">0</span>
+                </div>
+            </div>
+            <!-- 2D Radar Minimap -->
+            <div class="hud-panel rounded-xl p-1.5 hidden sm:block">
+                <canvas id="minimap-canvas" width="120" height="120" class="rounded-lg bg-slate-900 block"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast Banner -->
+    <div id="toast-container" class="fixed top-28 left-1/2 transform -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center gap-2 w-full max-w-md px-4"></div>
+
+    <!-- Bottom Dashboard (Speedometer, Gears, Fuel, Damage) -->
+    <div id="bottom-hud" class="fixed bottom-3 left-1/2 transform -translate-x-1/2 z-10 pointer-events-none w-full max-w-xl px-3">
+        <div class="hud-panel rounded-2xl p-3 md:px-6 flex items-center justify-between gap-4 pointer-events-auto">
+            
+            <!-- Left Gauges: Fuel & Integrity -->
+            <div class="flex flex-col gap-2 flex-1">
+                <div>
+                    <div class="flex justify-between text-[11px] font-bold mb-0.5">
+                        <span class="text-amber-400">⛽ FUEL</span>
+                        <span id="fuel-text">100%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="fuel-bar" class="h-full bg-amber-400 transition-all duration-150" style="width: 100%"></div>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-[11px] font-bold mb-0.5">
+                        <span class="text-rose-400">🔧 TRUCK HEALTH</span>
+                        <span id="health-text">100%</span>
+                    </div>
+                    <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="health-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Center Digital Speedometer & Gear -->
+            <div class="flex items-center gap-3 bg-slate-900/90 px-4 py-2 rounded-xl border border-slate-700">
+                <div class="text-center">
+                    <div id="speed-display" class="font-digital text-2xl md:text-3xl font-black text-sky-400 leading-none">0</div>
+                    <div class="text-[10px] font-bold text-slate-400 tracking-widest mt-0.5">KM/H</div>
+                </div>
+                <div class="h-8 w-[1px] bg-slate-700"></div>
+                <div class="text-center min-w-[36px]">
+                    <div id="gear-display" class="font-digital text-xl md:text-2xl font-bold text-amber-400 leading-none">N</div>
+                    <div class="text-[10px] font-bold text-slate-400 mt-0.5">GEAR</div>
+                </div>
+            </div>
+
+            <!-- Right: Quick Controls Info / Horn -->
+            <div class="flex flex-col items-end gap-1.5">
+                <button id="btn-horn" class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-xs px-3 py-1.5 rounded-lg shadow transition cursor-pointer">
+                    📯 HORN [H]
+                </button>
+                <div class="text-[10px] text-slate-400 hidden md:block text-right leading-tight">
+                    WASD/Arrows: Drive<br>Space: Handbrake | T: Hitch
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile / Touch Controls Overlay -->
+    <div id="touch-controls" class="fixed bottom-24 left-0 right-0 z-10 px-4 flex justify-between items-end pointer-events-none md:hidden">
+        <!-- Steering Left / Right -->
+        <div class="flex gap-3 pointer-events-auto">
+            <button id="touch-left" class="touch-btn w-16 h-16 text-2xl font-bold">◀</button>
+            <button id="touch-right" class="touch-btn w-16 h-16 text-2xl font-bold">▶</button>
+        </div>
+        <!-- Brake & Gas -->
+        <div class="flex gap-3 pointer-events-auto">
+            <button id="touch-brake" class="touch-btn w-16 h-16 text-sm font-bold border-rose-500/50 text-rose-300">BRAKE<br>/ REV</button>
+            <button id="touch-gas" class="touch-btn w-16 h-20 text-sm font-bold border-emerald-500/50 text-emerald-300">GAS</button>
+        </div>
+    </div>
+
+    <!-- Freight Market Modal -->
+    <div id="jobs-modal" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                <div>
+                    <h2 class="text-xl font-black text-white flex items-center gap-2">
+                        <span>🚛</span> Freight Dispatch Market
+                    </h2>
+                    <p class="text-xs text-slate-400">Select a contract, hitch the spawned trailer, and deliver to the glowing drop zone.</p>
+                </div>
+                <button id="close-jobs-modal" class="text-slate-400 hover:text-white text-2xl font-bold px-2 cursor-pointer">&times;</button>
+            </div>
+            
+            <div id="jobs-list" class="flex flex-col gap-3 overflow-y-auto pr-1 flex-1">
+                <!-- Populated dynamically -->
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-slate-800 flex justify-between items-center text-xs text-slate-400">
+                <span>Tip: Drive into the green Fuel/Repair stations to refuel ($2/L) & repair.</span>
+                <button id="btn-cancel-job" class="text-rose-400 hover:text-rose-300 font-bold underline cursor-pointer hidden">Abandon Current Job</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Start / Welcome Overlay -->
+    <div id="start-modal" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-sky-500/40 rounded-3xl max-w-lg w-full p-6 md:p-8 text-center shadow-2xl">
+            <div class="w-16 h-16 bg-sky-500/20 border border-sky-400 rounded-2xl flex items-center justify-center mx-auto mb-4 text-3xl">
+                🚚
+            </div>
+            <h1 class="font-digital text-2xl md:text-3xl font-black text-white tracking-wide mb-2">HORIZON HAULERS</h1>
+            <p class="text-sm text-slate-300 mb-6">
+                Realistic 3D Articulated Truck Simulator. Pick up heavy freight contracts, manage fuel & engine integrity, navigate city highways, and reverse-park trailers into delivery bays!
+            </p>
+            <div class="grid grid-cols-2 gap-2 text-left text-xs bg-slate-800/70 p-3.5 rounded-xl mb-6 border border-slate-700">
+                <div><span class="text-sky-400 font-bold">W / S / Arrows:</span> Throttle & Reverse</div>
+                <div><span class="text-sky-400 font-bold">A / D / Arrows:</span> Steer Wheels</div>
+                <div><span class="text-sky-400 font-bold">T Key / Button:</span> Hitch / Unhitch Trailer</div>
+                <div><span class="text-sky-400 font-bold">C Key / Mouse:</span> Camera View & Orbit</div>
+                <div><span class="text-sky-400 font-bold">Spacebar:</span> Air Handbrake</div>
+                <div><span class="text-sky-400 font-bold">L / H Keys:</span> Headlights & Air Horn</div>
+            </div>
+            <button id="btn-start-game" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-base shadow-lg shadow-sky-500/25 transition transform active:scale-95 cursor-pointer">
+                START ENGINE & PLAY
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * HORIZON HAULERS - 3D TRUCK SIMULATOR
+         * Complete Game Engine:
+         * - Custom Articulated Semi-Truck & Fifth-Wheel Trailer Kinematics
+         * - Multi-Gear Automatic Transmission & Engine Torque Curve
+         * - Procedural 3D City, Highways, Warehouses, Fuel/Service Stations, AI Traffic
+         * - Freight Contract System, Hitching/Unhitching Mechanics, Precision Parking Detection
+         * - Web Audio / Tone.js Procedural Diesel Engine, Air Brake, & Horn Synthesizer
+         */
+
+        // ==========================================
+        // 1. GLOBAL STATE & CONFIGURATION
+        // ==========================================
+        const CONFIG = {
+            worldSize: 900,
+            roadWidth: 22,
+            gravity: 9.81,
+            maxFuel: 100,
+            maxHealth: 100,
+            hitchDistance: 5.5,
+            deliveryRadius: 6.5
+        };
+
+        const state = {
+            started: false,
+            money: 2500,
+            deliveries: 0,
+            fuel: 100,
+            health: 100,
+            lightsOn: true,
+            cameraMode: 0, // 0: Chase, 1: Hood/Cab, 2: Top-Down Parking Cam
+            camYawOffset: 0,
+            camPitchOffset: 0.25,
+            isDraggingCam: false,
+            lastMouseX: 0,
+            lastMouseY: 0,
+            activeJob: null,
+            jobStage: 'none', // 'none', 'pickup', 'deliver'
+            audioEnabled: false,
+            timeOfDay: 0.35 // 0 to 1 cycle
+        };
+
+        // Input state
+        const keys = {
+            forward: false,
+            backward: false,
+            left: false,
+            right: false,
+            brake: false
+        };
+
+        // ==========================================
+        // 2. AUDIO ENGINE (TONE.JS SYNTHESIZER)
+        // ==========================================
+        const soundEngine = {
+            initialized: false,
+            engineOsc: null,
+            engineFilter: null,
+            engineGain: null,
+            hornSynth: null,
+
+            async init() {
+                if (this.initialized) return;
+                try {
+                    await Tone.start();
+                    // Diesel engine rumble
+                    this.engineFilter = new Tone.Filter(120, "lowpass").toDestination();
+                    this.engineGain = new Tone.Gain(0.12).connect(this.engineFilter);
+                    this.engineOsc = new Tone.Oscillator(38, "sawtooth").connect(this.engineGain);
+                    this.engineOsc.start();
+
+                    // Air horn
+                    this.hornSynth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: "sawtooth" },
+                        envelope: { attack: 0.05, decay: 0.1, sustain: 0.8, release: 0.2 }
+                    }).toDestination();
+                    this.hornSynth.volume.value = -8;
+
+                    this.initialized = true;
+                    state.audioEnabled = true;
+                    document.getElementById('audio-text').innerText = "Sound: ON";
+                } catch (e) {
+                    console.warn("Audio init deferred:", e);
+                }
+            },
+
+            toggle() {
+                if (!this.initialized) {
+                    this.init();
+                    return;
+                }
+                state.audioEnabled = !state.audioEnabled;
+                this.engineGain.gain.value = state.audioEnabled ? 0.12 : 0;
+                document.getElementById('audio-text').innerText = state.audioEnabled ? "Sound: ON" : "Sound: OFF";
+            },
+
+            updateEngine(speedRatio, throttle) {
+                if (!this.initialized || !state.audioEnabled) return;
+                const baseFreq = 35 + speedRatio * 55 + (throttle ? 12 : 0);
+                this.engineOsc.frequency.rampTo(baseFreq, 0.1);
+                this.engineFilter.frequency.rampTo(110 + speedRatio * 240, 0.1);
+            },
+
+            playHorn() {
+                if (!this.initialized || !state.audioEnabled) return;
+                this.hornSynth.triggerAttackRelease(["F2", "A2", "C3"], "0.45");
+            },
+
+            playHitch() {
+                if (!this.initialized || !state.audioEnabled) return;
+                const noise = new Tone.NoiseSynth({
+                    noise: { type: "brown" },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0 }
+                }).toDestination();
+                noise.triggerAttackRelease("0.15");
+            },
+
+            playSuccess() {
+                if (!this.initialized || !state.audioEnabled) return;
+                const synth = new Tone.Synth().toDestination();
+                synth.triggerAttackRelease("C5", "0.1", Tone.now());
+                synth.triggerAttackRelease("E5", "0.1", Tone.now() + 0.12);
+                synth.triggerAttackRelease("G5", "0.25", Tone.now() + 0.24);
+            }
+        };
+
+        // ==========================================
+        // 3. THREE.JS SCENE, LIGHTING & ENVIRONMENT
+        // ==========================================
+        const canvas = document.getElementById('game-canvas');
+        let renderer, scene, camera, hemiLight, dirLight;
+
+        function initThreeScene() {
+            renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.08;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x7dd3fc);
+            scene.fog = new THREE.FogExp2(0xbae6fd, 0.0018);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1000);
+
+            // Ambient, Hemisphere & Directional Sun Light
+            hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 0.65);
+            scene.add(hemiLight);
+
+            dirLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+            dirLight.position.set(120, 200, 100);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 10;
+            dirLight.shadow.camera.far = 420;
+            const d = 140;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+            scene.add(dirLight.target);
+        }
+
+        // ==========================================
+        // 4. PROCEDURAL CITY, ROADS, FOOTPATHS & SKY
+        // ==========================================
+        const serviceStations = [];
+        const depotLocations = [
+            { name: "North Logistics Hub", x: -240, z: -200 },
+            { name: "East Harbor Terminal", x: 200, z: -240 },
+            { name: "Central Freight Yard", x: 40, z: -40 },
+            { name: "West Industrial Park", x: -200, z: 240 },
+            { name: "South Rail Depot", x: 240, z: 200 },
+            { name: "Metro Distribution Center", x: -40, z: 200 }
+        ];
+
+        function createRoadTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, 256, 256);
+
+            // Subtle asphalt grain
+            ctx.fillStyle = '#334155';
+            for (let i = 0; i < 600; i++) {
+                ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+            }
+
+            // Road edge white lines
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(10, 0, 6, 256);
+            ctx.fillRect(240, 0, 6, 256);
+
+            // Center dashed yellow line
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(125, 16, 6, 48);
+            ctx.fillRect(125, 144, 6, 48);
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1, 35);
+            return tex;
+        }
+
+        function buildEnvironment() {
+            // Grass Terrain
+            const ground = new THREE.Mesh(
+                new THREE.PlaneGeometry(CONFIG.worldSize, CONFIG.worldSize),
+                new THREE.MeshLambertMaterial({ color: 0x365314 })
+            );
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            const roadTex = createRoadTexture();
+            const roadMat = new THREE.MeshLambertMaterial({ map: roadTex });
+            const footpathMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+            const curbMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+            const roadCoords = [-240, 0, 240];
+            const roadLen = 560;
+
+            roadCoords.forEach(coord => {
+                // North-South Road
+                const nsRoad = new THREE.Mesh(new THREE.PlaneGeometry(CONFIG.roadWidth, roadLen), roadMat);
+                nsRoad.rotation.x = -Math.PI / 2;
+                nsRoad.position.set(coord, 0.03, 0);
+                nsRoad.receiveShadow = true;
+                scene.add(nsRoad);
+
+                // East-West Road
+                const ewRoad = new THREE.Mesh(new THREE.PlaneGeometry(CONFIG.roadWidth, roadLen), roadMat);
+                ewRoad.rotation.x = -Math.PI / 2;
+                ewRoad.rotation.z = Math.PI / 2;
+                ewRoad.position.set(0, 0.04, coord);
+                ewRoad.receiveShadow = true;
+                scene.add(ewRoad);
+
+                // Raised Footpaths & Curbs along roads
+                [-1, 1].forEach(side => {
+                    const offset = (CONFIG.roadWidth / 2) + 2.1;
+                    const fpNS = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.26, roadLen), footpathMat);
+                    fpNS.position.set(coord + side * offset, 0.13, 0);
+                    fpNS.receiveShadow = true;
+                    scene.add(fpNS);
+
+                    const fpEW = new THREE.Mesh(new THREE.BoxGeometry(roadLen, 0.26, 3.8), curbMat);
+                    fpEW.position.set(0, 0.13, coord + side * offset);
+                    fpEW.receiveShadow = true;
+                    scene.add(fpEW);
+                });
+            });
+
+            // Intersections & Zebra Crosswalks
+            const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+            roadCoords.forEach(rx => {
+                roadCoords.forEach(rz => {
+                    const intersection = new THREE.Mesh(
+                        new THREE.PlaneGeometry(CONFIG.roadWidth, CONFIG.roadWidth),
+                        new THREE.MeshLambertMaterial({ color: 0x1e293b })
+                    );
+                    intersection.rotation.x = -Math.PI / 2;
+                    intersection.position.set(rx, 0.05, rz);
+                    scene.add(intersection);
+
+                    for (let s = -8; s <= 8; s += 3.2) {
+                        const stripeN = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3.2), zebraMat);
+                        stripeN.rotation.x = -Math.PI / 2;
+                        stripeN.position.set(rx + s, 0.06, rz + 13);
+                        scene.add(stripeN);
+
+                        const stripeE = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), zebraMat);
+                        stripeE.rotation.x = -Math.PI / 2;
+                        stripeE.position.set(rx + 13, 0.06, rz + s);
+                        scene.add(stripeE);
+                    }
+                });
+            });
+
+            // City Blocks: Buildings, Trees & Streetlights
+            const buildingColors = [0x475569, 0x64748b, 0x334155, 0x78716c, 0x52525b, 0x94a3b8];
+            const blockCenters = [-120, 120];
+            const trunkGeo = new THREE.CylinderGeometry(0.35, 0.5, 3.2, 7);
+            const trunkMat = new THREE.MeshLambertMaterial({ color: 0x713f12 });
+            const crownGeo = new THREE.ConeGeometry(2.6, 6.5, 7);
+            const crownMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+
+            blockCenters.forEach((bx, ix) => {
+                blockCenters.forEach((bz, iz) => {
+                    for (let i = 0; i < 6; i++) {
+                        const w = 18 + ((i * 7 + ix) % 14);
+                        const d = 18 + ((i * 5 + iz) % 14);
+                        const h = 16 + ((i * 11 + ix + iz) % 34);
+                        const ox = bx + ((i % 3) - 1) * 62;
+                        const oz = bz + (Math.floor(i / 3) - 0.5) * 85;
+
+                        const bMesh = new THREE.Mesh(
+                            new THREE.BoxGeometry(w, h, d),
+                            new THREE.MeshLambertMaterial({ color: buildingColors[(i + ix + iz) % buildingColors.length] })
+                        );
+                        bMesh.position.set(ox, h / 2, oz);
+                        bMesh.castShadow = true;
+                        bMesh.receiveShadow = true;
+                        scene.add(bMesh);
+                    }
+
+                    // Park Trees
+                    for (let t = 0; t < 5; t++) {
+                        const tx = bx + (t - 2) * 35;
+                        const tz = bz + ((t % 2 === 0 ? 1 : -1) * 75);
+                        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                        trunk.position.set(tx, 1.6, tz);
+                        scene.add(trunk);
+
+                        const crown = new THREE.Mesh(crownGeo, crownMat);
+                        crown.position.set(tx, 5.5, tz);
+                        scene.add(crown);
+                    }
+                });
+            });
+
+            // Fuel & Repair Service Plazas
+            const stationCoords = [
+                { x: -120, z: -18 },
+                { x: 120, z: 222 }
+            ];
+            stationCoords.forEach(st => {
+                const pad = new THREE.Mesh(
+                    new THREE.BoxGeometry(22, 0.15, 14),
+                    new THREE.MeshLambertMaterial({ color: 0x10b981 })
+                );
+                pad.position.set(st.x, 0.08, st.z);
+                scene.add(pad);
+
+                const canopy = new THREE.Mesh(
+                    new THREE.BoxGeometry(16, 0.6, 10),
+                    new THREE.MeshLambertMaterial({ color: 0x059669 })
+                );
+                canopy.position.set(st.x, 6.5, st.z);
+                scene.add(canopy);
+
+                [-6, 6].forEach(px => {
+                    const pillar = new THREE.Mesh(
+                        new THREE.BoxGeometry(0.6, 6.5, 0.6),
+                        new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+                    );
+                    pillar.position.set(st.x + px, 3.25, st.z - 4);
+                    scene.add(pillar);
+                });
+
+                serviceStations.push(st);
+            });
+
+            // Depot Markers
+            depotLocations.forEach(dep => {
+                const bay = new THREE.Mesh(
+                    new THREE.PlaneGeometry(14, 18),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 })
+                );
+                bay.rotation.x = -Math.PI / 2;
+                bay.position.set(dep.x, 0.07, dep.z);
+                scene.add(bay);
+            });
+        }
+
+        function spawnSkyLife() {
+            // Flocks of Birds
+            const birdMat = new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide });
+            const wingGeo = new THREE.PlaneGeometry(0.9, 0.35);
+            for (let b = 0; b < 14; b++) {
+                const bird = new THREE.Group();
+                const leftWing = new THREE.Mesh(wingGeo, birdMat);
+                leftWing.position.x = -0.45;
+                bird.add(leftWing);
+
+                const rightWing = new THREE.Mesh(wingGeo, birdMat);
+                rightWing.position.x = 0.45;
+                bird.add(rightWing);
+
+                const cx = (Math.random() - 0.5) * 320;
+                const cz = (Math.random() - 0.5) * 320;
+                const cy = 28 + Math.random() * 18;
+                bird.position.set(cx, cy, cz);
+                scene.add(bird);
+
+                birds.push({
+                    mesh: bird,
+                    leftWing,
+                    rightWing,
+                    cx,
+                    cz,
+                    cy,
+                    radius: 25 + Math.random() * 45,
+                    angle: Math.random() * Math.PI * 2,
+                    speed: 0.35 + Math.random() * 0.3,
+                    flapOffset: Math.random() * 6
+                });
+            }
+
+            // High-Altitude Airplanes with Contrails
+            const planeMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+            const tailMat = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+            const contrailMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 });
+
+            for (let a = 0; a < 3; a++) {
+                const plane = new THREE.Group();
+                const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.5, 11, 10), planeMat);
+                fuselage.rotation.x = Math.PI / 2;
+                plane.add(fuselage);
+
+                const wings = new THREE.Mesh(new THREE.BoxGeometry(12, 0.15, 2.2), planeMat);
+                wings.position.set(0, 0, 0.5);
+                plane.add(wings);
+
+                const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.2, 1.5), tailMat);
+                tailFin.position.set(0, 1.1, -4.5);
+                plane.add(tailFin);
+
+                const contrail = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 55), contrailMat);
+                contrail.rotation.x = -Math.PI / 2;
+                contrail.position.set(0, 0, -33);
+                plane.add(contrail);
+
+                const startX = -380 + a * 260;
+                const y = 95 + a * 18;
+                const z = -180 + a * 170;
+                plane.position.set(startX, y, z);
+                plane.rotation.y = Math.PI / 2;
+                scene.add(plane);
+
+                airplanes.push({
+                    mesh: plane,
+                    speed: 22 + a * 4
+                });
+            }
+        }
+
+        // ==========================================
+        // 5. ARTICULATED TRUCK, TRAILER & BEACON
+        // ==========================================
+        const truck = {
+            mesh: null,
+            headlights: [],
+            frontLeftWheel: null,
+            frontRightWheel: null,
+            x: 0,
+            z: 20,
+            heading: 0,
+            speed: 0,
+            steerAngle: 0,
+            wheelbase: 4.6,
+            maxSpeed: 28,
+            maxReverse: -9
+        };
+
+        const trailer = {
+            mesh: null,
+            attached: false,
+            visible: false,
+            x: 0,
+            z: 0,
+            heading: 0,
+            length: 10.5,
+            cargoWeight: 1.0
+        };
+
+        let targetBeacon = null;
+        let beaconRing = null;
+
+        function buildTruckAndTrailer() {
+            // Tractor Cab Group
+            const group = new THREE.Group();
+
+            const chassis = new THREE.Mesh(
+                new THREE.BoxGeometry(2.3, 0.45, 7.2),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+            );
+            chassis.position.set(0, 0.75, 0);
+            chassis.castShadow = true;
+            group.add(chassis);
+
+            // Cab Body
+            const cabMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.28, metalness: 0.5 });
+            const cab = new THREE.Mesh(new THREE.BoxGeometry(2.45, 2.35, 2.6), cabMat);
+            cab.position.set(0, 2.1, 1.5);
+            cab.castShadow = true;
+            group.add(cab);
+
+            // Engine Hood
+            const hood = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.35, 1.7), cabMat);
+            hood.position.set(0, 1.6, 3.3);
+            hood.castShadow = true;
+            group.add(hood);
+
+            // Windshield
+            const windshield = new THREE.Mesh(
+                new THREE.BoxGeometry(2.25, 0.95, 0.12),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.9 })
+            );
+            windshield.position.set(0, 2.55, 2.81);
+            group.add(windshield);
+
+            // Chrome Grille & Exhaust Stacks
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.9, roughness: 0.15 });
+            const grille = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.05, 0.1), chromeMat);
+            grille.position.set(0, 1.55, 4.16);
+            group.add(grille);
+
+            [-1.3, 1.3].forEach(sx => {
+                const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 3.2, 10), chromeMat);
+                pipe.position.set(sx, 2.5, 0.15);
+                group.add(pipe);
+            });
+
+            // Fifth-Wheel Coupling Plate
+            const fifthWheel = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.75, 0.75, 0.16, 16),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a })
+            );
+            fifthWheel.position.set(0, 1.05, -2.2);
+            group.add(fifthWheel);
+
+            // Headlights
+            const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+            [-0.85, 0.85].forEach(hx => {
+                const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.1), hlMat);
+                lamp.position.set(hx, 1.25, 4.16);
+                group.add(lamp);
+
+                const spot = new THREE.SpotLight(0xfef08a, 1.4, 65, Math.PI / 5, 0.4);
+                spot.position.set(hx, 1.3, 4.1);
+                spot.target.position.set(hx, 0.2, 22);
+                group.add(spot);
+                group.add(spot.target);
+                truck.headlights.push(spot);
+            });
+
+            // 6 Heavy Truck Wheels
+            const wheelGeo = new THREE.CylinderGeometry(0.58, 0.58, 0.36, 16);
+            wheelGeo.rotateZ(Math.PI / 2);
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+
+            const flPivot = new THREE.Group();
+            flPivot.position.set(1.22, 0.58, 2.8);
+            flPivot.add(new THREE.Mesh(wheelGeo, tireMat));
+            group.add(flPivot);
+            truck.frontLeftWheel = flPivot;
+
+            const frPivot = new THREE.Group();
+            frPivot.position.set(-1.22, 0.58, 2.8);
+            frPivot.add(new THREE.Mesh(wheelGeo, tireMat));
+            group.add(frPivot);
+            truck.frontRightWheel = frPivot;
+
+            [[-1.22, -1.6], [1.22, -1.6], [-1.22, -2.9], [1.22, -2.9]].forEach(([wx, wz]) => {
+                const w = new THREE.Mesh(wheelGeo, tireMat);
+                w.position.set(wx, 0.58, wz);
+                group.add(w);
+            });
+
+            group.position.set(truck.x, 0, truck.z);
+            scene.add(group);
+            truck.mesh = group;
+
+            // Freight Box Trailer
+            const tGroup = new THREE.Group();
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(2.55, 2.85, 11.5),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.2 })
+            );
+            box.position.set(0, 2.55, -4.5);
+            box.castShadow = true;
+            tGroup.add(box);
+
+            const stripe = new THREE.Mesh(
+                new THREE.BoxGeometry(2.6, 0.45, 11.54),
+                new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+            );
+            stripe.position.set(0, 2.3, -4.5);
+            tGroup.add(stripe);
+
+            [[-1.22, -8.2], [1.22, -8.2], [-1.22, -9.5], [1.22, -9.5]].forEach(([wx, wz]) => {
+                const w = new THREE.Mesh(wheelGeo, tireMat);
+                w.position.set(wx, 0.58, wz);
+                tGroup.add(w);
+            });
+
+            tGroup.visible = false;
+            scene.add(tGroup);
+            trailer.mesh = tGroup;
+
+            // Glowing Target Beacon Ring
+            targetBeacon = new THREE.Group();
+            beaconRing = new THREE.Mesh(
+                new THREE.RingGeometry(4.2, 5.4, 32),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+            );
+            beaconRing.rotation.x = -Math.PI / 2;
+            beaconRing.position.y = 0.18;
+            targetBeacon.add(beaconRing);
+
+            const beam = new THREE.Mesh(
+                new THREE.CylinderGeometry(3.8, 3.8, 28, 24, 1, true),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18, side: THREE.DoubleSide })
+            );
+            beam.position.y = 14;
+            targetBeacon.add(beam);
+
+            targetBeacon.visible = false;
+            scene.add(targetBeacon);
+        }
+
+        // ==========================================
+        // 6. DETAILED TRAFFIC (HYUNDAI, BMW, SCORPIO, BIKES) & PEDESTRIANS
+        // ==========================================
+        const trafficVehicles = [];
+        const pedestrians = [];
+        const birds = [];
+        const airplanes = [];
+
+        function createHyundaiSedan(bodyColor) {
+            const car = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.65, roughness: 0.25 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.1 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 });
+
+            const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.58, 4.65), bodyMat);
+            lowerBody.position.set(0, 0.56, 0);
+            lowerBody.castShadow = true;
+            car.add(lowerBody);
+
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.52, 2.35), glassMat);
+            cabin.position.set(0, 1.08, -0.15);
+            car.add(cabin);
+
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.08, 1.9), bodyMat);
+            roof.position.set(0, 1.35, -0.2);
+            car.add(roof);
+
+            // Parametric Jewel Grille & LED DRL Lightbar
+            const grille = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.28, 0.08), darkMat);
+            grille.position.set(0, 0.48, 2.33);
+            car.add(grille);
+
+            const drlBar = new THREE.Mesh(
+                new THREE.BoxGeometry(1.75, 0.06, 0.06),
+                new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+            );
+            drlBar.position.set(0, 0.72, 2.34);
+            car.add(drlBar);
+
+            const tailBar = new THREE.Mesh(
+                new THREE.BoxGeometry(1.75, 0.08, 0.06),
+                new THREE.MeshBasicMaterial({ color: 0xef4444 })
+            );
+            tailBar.position.set(0, 0.72, -2.34);
+            car.add(tailBar);
+
+            addCarWheels(car, 0.36, 0.92, 1.45);
+            return car;
+        }
+
+        function createBMWSedan(bodyColor) {
+            const car = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.7, roughness: 0.22 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.9, roughness: 0.1 });
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.9, roughness: 0.15 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x09090b });
+
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.56, 4.7), bodyMat);
+            chassis.position.set(0, 0.55, 0);
+            chassis.castShadow = true;
+            car.add(chassis);
+
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.52, 2.25), glassMat);
+            cabin.position.set(0, 1.06, -0.2);
+            car.add(cabin);
+
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.85), bodyMat);
+            roof.position.set(0, 1.33, -0.22);
+            car.add(roof);
+
+            // Iconic Twin Kidney Grilles
+            [-0.26, 0.26].forEach(gx => {
+                const kidneyFrame = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.08), chromeMat);
+                kidneyFrame.position.set(gx, 0.54, 2.35);
+                car.add(kidneyFrame);
+
+                const kidneyCore = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.09), darkMat);
+                kidneyCore.position.set(gx, 0.54, 2.36);
+                car.add(kidneyCore);
+            });
+
+            // Angel-Eye Headlights
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+            [-0.72, 0.72].forEach(hx => {
+                const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.07), eyeMat);
+                hl.position.set(hx, 0.62, 2.35);
+                car.add(hl);
+            });
+
+            addCarWheels(car, 0.37, 0.94, 1.48);
+            return car;
+        }
+
+        function createScorpioSUV(bodyColor) {
+            const suv = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: bodyColor, metalness: 0.55, roughness: 0.3 });
+            const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.15 });
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.9, roughness: 0.2 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.8 });
+
+            // Tall Muscular SUV Body
+            const lower = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.72, 4.65), bodyMat);
+            lower.position.set(0, 0.72, 0);
+            lower.castShadow = true;
+            suv.add(lower);
+
+            const upperCabin = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.68, 3.05), glassMat);
+            upperCabin.position.set(0, 1.4, -0.55);
+            suv.add(upperCabin);
+
+            const roof = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.1, 3.1), bodyMat);
+            roof.position.set(0, 1.76, -0.55);
+            suv.add(roof);
+
+            // Roof Rails & Side Footsteps
+            [-0.82, 0.82].forEach(rx => {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 2.7), chromeMat);
+                rail.position.set(rx, 1.85, -0.55);
+                suv.add(rail);
+
+                const step = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 2.3), darkMat);
+                step.position.set(rx * 1.32, 0.38, -0.1);
+                suv.add(step);
+            });
+
+            // 7-Slat Vertical Chrome Grille
+            const grilleBg = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.42, 0.08), darkMat);
+            grilleBg.position.set(0, 0.78, 2.33);
+            suv.add(grilleBg);
+
+            for (let s = -0.48; s <= 0.48; s += 0.16) {
+                const slat = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.1), chromeMat);
+                slat.position.set(s, 0.78, 2.34);
+                suv.add(slat);
+            }
+
+            // Projector Headlights
+            const hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            [-0.78, 0.78].forEach(hx => {
+                const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.2, 0.08), hlMat);
+                hl.position.set(hx, 0.8, 2.34);
+                suv.add(hl);
+            });
+
+            // Tailgate Mounted Spare Tire
+            const spareTire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.24, 16), darkMat);
+            spareTire.rotation.x = Math.PI / 2;
+            spareTire.position.set(0, 0.95, -2.42);
+            suv.add(spareTire);
+
+            const spareCover = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.26, 16), bodyMat);
+            spareCover.rotation.x = Math.PI / 2;
+            spareCover.position.set(0, 0.95, -2.43);
+            suv.add(spareCover);
+
+            addCarWheels(suv, 0.44, 0.98, 1.46);
+            return suv;
+        }
+
+        function createMotorcycle(bikeColor) {
+            const moto = new THREE.Group();
+            const frameMat = new THREE.MeshStandardMaterial({ color: bikeColor, metalness: 0.7, roughness: 0.25 });
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+            const riderMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            const helmetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4, roughness: 0.2 });
+
+            const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.16, 14);
+            wheelGeo.rotateZ(Math.PI / 2);
+
+            const frontWheel = new THREE.Mesh(wheelGeo, tireMat);
+            frontWheel.position.set(0, 0.34, 0.75);
+            moto.add(frontWheel);
+
+            const rearWheel = new THREE.Mesh(wheelGeo, tireMat);
+            rearWheel.position.set(0, 0.34, -0.75);
+            moto.add(rearWheel);
+
+            const tank = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 1.25), frameMat);
+            tank.position.set(0, 0.68, 0.05);
+            moto.add(tank);
+
+            const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.06, 0.08), tireMat);
+            handlebar.position.set(0, 0.96, 0.55);
+            moto.add(handlebar);
+
+            // Rider Torso & Helmet
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.28), riderMat);
+            torso.position.set(0, 1.12, -0.08);
+            torso.rotation.x = 0.25;
+            moto.add(torso);
+
+            const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), helmetMat);
+            helmet.position.set(0, 1.52, 0.02);
+            moto.add(helmet);
+
+            return moto;
+        }
+
+        function addCarWheels(parent, radius, trackX, wheelZ) {
+            const wheelGeo = new THREE.CylinderGeometry(radius, radius, 0.26, 14);
+            wheelGeo.rotateZ(Math.PI / 2);
+            const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+            const rimGeo = new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, 0.28, 10);
+            rimGeo.rotateZ(Math.PI / 2);
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+
+            [[-trackX, wheelZ], [trackX, wheelZ], [-trackX, -wheelZ], [trackX, -wheelZ]].forEach(([wx, wz]) => {
+                const w = new THREE.Mesh(wheelGeo, tireMat);
+                w.position.set(wx, radius, wz);
+                parent.add(w);
+
+                const r = new THREE.Mesh(rimGeo, rimMat);
+                r.position.set(wx, radius, wz);
+                parent.add(r);
+            });
+        }
+
+        function spawnTraffic() {
+            const roadLines = [-240, 0, 240];
+            const colors = [0xf8fafc, 0x0f172a, 0x2563eb, 0xdc2626, 0x64748b, 0x0d9488];
+
+            roadLines.forEach((roadCoord, rIdx) => {
+                for (let i = 0; i < 4; i++) {
+                    const isEW = i % 2 === 0;
+                    const dir = i < 2 ? 1 : -1;
+                    const laneOffset = dir * 4.5;
+                    const startPos = -220 + i * 130 + rIdx * 25;
+                    const color = colors[(i + rIdx) % colors.length];
+                    const typeRoll = (i + rIdx) % 4;
+
+                    let mesh;
+                    let speed = 11 + (i % 3) * 2.5;
+                    if (typeRoll === 0) {
+                        mesh = createHyundaiSedan(color);
+                    } else if (typeRoll === 1) {
+                        mesh = createBMWSedan(color);
+                    } else if (typeRoll === 2) {
+                        mesh = createScorpioSUV(color);
+                    } else {
+                        mesh = createMotorcycle(color);
+                        speed = 15;
+                    }
+
+                    if (isEW) {
+                        mesh.position.set(startPos, 0, roadCoord + laneOffset);
+                        mesh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+                        trafficVehicles.push({ mesh, axis: 'x', pos: startPos, dir, speed });
+                    } else {
+                        mesh.position.set(roadCoord - laneOffset, 0, startPos);
+                        mesh.rotation.y = dir > 0 ? 0 : Math.PI;
+                        trafficVehicles.push({ mesh, axis: 'z', pos: startPos, dir, speed });
+                    }
+
+                    scene.add(mesh);
+                }
+            });
+        }
+
+        function spawnPedestrians() {
+            const shirtColors = [0x38bdf8, 0xf43f5e, 0xfacc15, 0x34d399, 0xa855f7, 0xf97316];
+            const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+            const skinMat = new THREE.MeshLambertMaterial({ color: 0xfdba74 });
+            const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.18);
+            const armGeo = new THREE.BoxGeometry(0.14, 0.62, 0.16);
+            const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
+            const headGeo = new THREE.SphereGeometry(0.18, 10, 10);
+
+            const roadLines = [-240, 0, 240];
+            roadLines.forEach((coord, rIdx) => {
+                for (let p = 0; p < 5; p++) {
+                    const person = new THREE.Group();
+                    const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColors[(p + rIdx) % shirtColors.length] });
+
+                    const torso = new THREE.Mesh(torsoGeo, shirtMat);
+                    torso.position.y = 1.08;
+                    person.add(torso);
+
+                    const head = new THREE.Mesh(headGeo, skinMat);
+                    head.position.y = 1.62;
+                    person.add(head);
+
+                    const leftLeg = new THREE.Mesh(legGeo, pantsMat);
+                    leftLeg.position.set(0.12, 0.36, 0);
+                    person.add(leftLeg);
+
+                    const rightLeg = new THREE.Mesh(legGeo, pantsMat);
+                    rightLeg.position.set(-0.12, 0.36, 0);
+                    person.add(rightLeg);
+
+                    const leftArm = new THREE.Mesh(armGeo, shirtMat);
+                    leftArm.position.set(0.31, 1.08, 0);
+                    person.add(leftArm);
+
+                    const rightArm = new THREE.Mesh(armGeo, shirtMat);
+                    rightArm.position.set(-0.31, 1.08, 0);
+                    person.add(rightArm);
+
+                    const isEW = p % 2 === 0;
+                    const side = p < 3 ? 1 : -1;
+                    const sidewalkOffset = side * ((CONFIG.roadWidth / 2) + 2.1);
+                    const startPos = -180 + p * 85;
+
+                    if (isEW) {
+                        person.position.set(startPos, 0.26, coord + sidewalkOffset);
+                    } else {
+                        person.position.set(coord + sidewalkOffset, 0.26, startPos);
+                    }
+
+                    scene.add(person);
+                    pedestrians.push({
+                        mesh: person,
+                        leftLeg,
+                        rightLeg,
+                        leftArm,
+                        rightArm,
+                        isEW,
+                        pos: startPos,
+                        dir: p % 2 === 0 ? 1 : -1,
+                        speed: 1.4 + (p % 3) * 0.3,
+                        minBound: -230,
+                        maxBound: 230,
+                        phase: p * 1.3
+                    });
+                }
+            });
+        }
+
+        function updateTraffic(dt) {
+            trafficVehicles.forEach(car => {
+                car.pos += car.dir * car.speed * dt;
+                if (car.pos > 265) car.pos = -265;
+                if (car.pos < -265) car.pos = 265;
+
+                if (car.axis === 'x') {
+                    car.mesh.position.x = car.pos;
+                } else {
+                    car.mesh.position.z = car.pos;
+                }
+
+                // Simple traffic collision check with player truck
+                const dx = car.mesh.position.x - truck.x;
+                const dz = car.mesh.position.z - truck.z;
+                const distSq = dx * dx + dz * dz;
+                if (distSq < 13 && Math.abs(truck.speed) > 1.5) {
+                    truck.speed *= -0.35;
+                    state.health = Math.max(0, state.health - 2.5);
+                    showToast("⚠️ Traffic collision! Watch your clearance.");
+                }
+            });
+        }
+
+        function updateAmbientLife(dt, now) {
+            const t = now * 0.004;
+
+            // Pedestrians walking along footpaths
+            pedestrians.forEach(p => {
+                p.pos += p.dir * p.speed * dt;
+                if (p.pos > p.maxBound) {
+                    p.pos = p.maxBound;
+                    p.dir = -1;
+                } else if (p.pos < p.minBound) {
+                    p.pos = p.minBound;
+                    p.dir = 1;
+                }
+
+                if (p.isEW) {
+                    p.mesh.position.x = p.pos;
+                    p.mesh.rotation.y = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+                } else {
+                    p.mesh.position.z = p.pos;
+                    p.mesh.rotation.y = p.dir > 0 ? 0 : Math.PI;
+                }
+
+                const swing = Math.sin(t * 2.2 + p.phase) * 0.55;
+                p.leftLeg.rotation.x = swing;
+                p.rightLeg.rotation.x = -swing;
+                p.leftArm.rotation.x = -swing * 0.7;
+                p.rightArm.rotation.x = swing * 0.7;
+            });
+
+            // Soaring birds
+            birds.forEach(b => {
+                b.angle += b.speed * dt;
+                const nx = b.cx + Math.cos(b.angle) * b.radius;
+                const nz = b.cz + Math.sin(b.angle) * b.radius;
+                b.mesh.position.set(nx, b.cy + Math.sin(t + b.flapOffset) * 0.6, nz);
+                b.mesh.rotation.y = -b.angle;
+
+                const flap = Math.sin(t * 3.5 + b.flapOffset) * 0.45;
+                b.leftWing.rotation.z = flap;
+                b.rightWing.rotation.z = -flap;
+            });
+
+            // High-altitude airplanes
+            airplanes.forEach(ap => {
+                ap.mesh.position.x += ap.speed * dt;
+                if (ap.mesh.position.x > 460) {
+                    ap.mesh.position.x = -460;
+                }
+            });
+        }
+
+        // ==========================================
+        // 7. ARTICULATED TRUCK & TRAILER PHYSICS
+        // ==========================================
+        function updatePhysics(dt) {
+            if (!state.started || !truck.mesh) return;
+
+            const hasFuel = state.fuel > 0;
+            const healthFactor = 0.45 + 0.55 * (state.health / 100);
+            const loadFactor = trailer.attached ? (1 / trailer.cargoWeight) : 1.0;
+
+            const accelRate = 11.5 * healthFactor * loadFactor;
+            const brakeRate = 24.0;
+            const drag = 1.6;
+
+            if (keys.forward && hasFuel) {
+                truck.speed += accelRate * dt;
+            } else if (keys.backward && hasFuel) {
+                if (truck.speed > 0.5) {
+                    truck.speed -= brakeRate * dt;
+                } else {
+                    truck.speed -= (accelRate * 0.65) * dt;
+                }
+            } else {
+                // Natural rolling resistance
+                if (Math.abs(truck.speed) < 0.15) {
+                    truck.speed = 0;
+                } else {
+                    truck.speed -= Math.sign(truck.speed) * drag * dt;
+                }
+            }
+
+            if (keys.brake) {
+                if (Math.abs(truck.speed) < 0.4) {
+                    truck.speed = 0;
+                } else {
+                    truck.speed -= Math.sign(truck.speed) * brakeRate * 1.4 * dt;
+                }
+            }
+
+            const topSpeed = truck.maxSpeed * healthFactor * (trailer.attached ? 0.88 : 1.0);
+            truck.speed = Math.max(truck.maxReverse, Math.min(topSpeed, truck.speed));
+
+            // Steering kinematics
+            const maxSteer = 0.52;
+            const steerSpeed = 2.4;
+            if (keys.left) {
+                truck.steerAngle = Math.min(maxSteer, truck.steerAngle + steerSpeed * dt);
+            } else if (keys.right) {
+                truck.steerAngle = Math.max(-maxSteer, truck.steerAngle - steerSpeed * dt);
+            } else {
+                truck.steerAngle *= Math.pow(0.05, dt);
+            }
+
+            if (truck.frontLeftWheel && truck.frontRightWheel) {
+                truck.frontLeftWheel.rotation.y = truck.steerAngle;
+                truck.frontRightWheel.rotation.y = truck.steerAngle;
+            }
+
+            // Bicycle / Ackermann model update
+            if (Math.abs(truck.speed) > 0.05) {
+                const angularVel = (truck.speed / truck.wheelbase) * Math.tan(truck.steerAngle);
+                truck.heading += angularVel * dt;
+                truck.x += Math.sin(truck.heading) * truck.speed * dt;
+                truck.z += Math.cos(truck.heading) * truck.speed * dt;
+
+                // Consume fuel
+                state.fuel = Math.max(0, state.fuel - Math.abs(truck.speed) * 0.012 * dt);
+            }
+
+            // Keep inside world perimeter
+            const limit = CONFIG.worldSize * 0.46;
+            if (Math.abs(truck.x) > limit || Math.abs(truck.z) > limit) {
+                truck.x = Math.max(-limit, Math.min(limit, truck.x));
+                truck.z = Math.max(-limit, Math.min(limit, truck.z));
+                truck.speed *= -0.3;
+            }
+
+            truck.mesh.position.set(truck.x, 0, truck.z);
+            truck.mesh.rotation.y = truck.heading;
+
+            // Fifth-Wheel Articulated Trailer Physics
+            if (trailer.attached && trailer.visible) {
+                const kingpinOffset = -2.2;
+                const hitchX = truck.x + Math.sin(truck.heading) * kingpinOffset;
+                const hitchZ = truck.z + Math.cos(truck.heading) * kingpinOffset;
+
+                const rearAxleDist = 8.8;
+                const prevAxleX = trailer.x - Math.sin(trailer.heading) * rearAxleDist;
+                const prevAxleZ = trailer.z - Math.cos(trailer.heading) * rearAxleDist;
+
+                let desiredHeading = Math.atan2(hitchX - prevAxleX, hitchZ - prevAxleZ);
+
+                // Prevent unrealistic 180-degree jackknife clipping
+                let diff = desiredHeading - truck.heading;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                const maxJackknife = Math.PI * 0.48;
+                if (Math.abs(diff) > maxJackknife) {
+                    desiredHeading = truck.heading + Math.sign(diff) * maxJackknife;
+                }
+
+                trailer.heading = desiredHeading;
+                trailer.x = hitchX;
+                trailer.z = hitchZ;
+                trailer.mesh.position.set(trailer.x, 0, trailer.z);
+                trailer.mesh.rotation.y = trailer.heading;
+            }
+
+            // Service Plaza Refuel & Repair Check
+            serviceStations.forEach(st => {
+                const dx = truck.x - st.x;
+                const dz = truck.z - st.z;
+                if (dx * dx + dz * dz < 110 && Math.abs(truck.speed) < 2.0) {
+                    let serviced = false;
+                    if (state.fuel < 99.5 && state.money >= 2) {
+                        const addFuel = Math.min(100 - state.fuel, 25 * dt);
+                        state.fuel += addFuel;
+                        state.money = Math.max(0, state.money - addFuel * 1.5);
+                        serviced = true;
+                    }
+                    if (state.health < 99.5 && state.money >= 5) {
+                        const addHp = Math.min(100 - state.health, 20 * dt);
+                        state.health += addHp;
+                        state.money = Math.max(0, state.money - addHp * 3);
+                        serviced = true;
+                    }
+                    if (serviced && Math.random() < 0.05) {
+                        showToast("⛽ Servicing & refueling truck...");
+                    }
+                }
+            });
+
+            // Check Active Contract Delivery Completion
+            if (state.activeJob && state.jobStage === 'deliver' && trailer.attached) {
+                const dest = state.activeJob.to;
+                const dx = trailer.x - dest.x;
+                const dz = trailer.z - dest.z;
+                if (Math.hypot(dx, dz) < CONFIG.deliveryRadius && Math.abs(truck.speed) < 1.2) {
+                    completeDelivery();
+                }
+            }
+
+            soundEngine.updateEngine(Math.abs(truck.speed) / truck.maxSpeed, keys.forward || keys.backward);
+        }
+
+        // ==========================================
+        // 8. CAMERA CONTROLLER (CHASE, CAB, TOP-DOWN)
+        // ==========================================
+        function updateCamera() {
+            if (!truck.mesh) return;
+
+            if (state.cameraMode === 0) {
+                // Chase Camera with Mouse Orbit
+                const dist = 16;
+                const totalYaw = truck.heading + Math.PI + state.camYawOffset;
+                const camX = truck.x + Math.sin(totalYaw) * dist * Math.cos(state.camPitchOffset);
+                const camZ = truck.z + Math.cos(totalYaw) * dist * Math.cos(state.camPitchOffset);
+                const camY = 3.2 + Math.sin(state.camPitchOffset) * dist;
+
+                camera.position.lerp(new THREE.Vector3(camX, Math.max(2.0, camY), camZ), 0.14);
+                camera.lookAt(truck.x, 2.2, truck.z);
+            } else if (state.cameraMode === 1) {
+                // Hood / Cab View
+                const cabX = truck.x + Math.sin(truck.heading) * 2.4;
+                const cabZ = truck.z + Math.cos(truck.heading) * 2.4;
+                camera.position.set(cabX, 2.75, cabZ);
+                const lookX = truck.x + Math.sin(truck.heading + state.camYawOffset) * 25;
+                const lookZ = truck.z + Math.cos(truck.heading + state.camYawOffset) * 25;
+                camera.lookAt(lookX, 2.2, lookZ);
+            } else {
+                // Top-Down Reverse Parking Cam
+                camera.position.lerp(new THREE.Vector3(truck.x, 34, truck.z - 6), 0.15);
+                camera.lookAt(truck.x, 0, truck.z);
+            }
+
+            // Keep directional shadow frustum centered near truck
+            dirLight.position.set(truck.x + 100, 180, truck.z + 80);
+            dirLight.target.position.set(truck.x, 0, truck.z);
+        }
+
+        // ==========================================
+        // 9. FREIGHT CONTRACT & HITCHING SYSTEM
+        // ==========================================
+        const availableJobs = [
+            { id: 1, title: "Automotive Parts Express", cargo: "14 Tons • Precision Engines", weight: 1.15, payout: 950, from: depotLocations[2], to: depotLocations[1] },
+            { id: 2, title: "Cold-Chain Produce Run", cargo: "18 Tons • Refrigerated Goods", weight: 1.25, payout: 1350, from: depotLocations[0], to: depotLocations[4] },
+            { id: 3, title: "Heavy Steel Coils", cargo: "26 Tons • Industrial Freight", weight: 1.4, payout: 1850, from: depotLocations[3], to: depotLocations[1] },
+            { id: 4, title: "Retail Electronics Batch", cargo: "11 Tons • High-Value Fragile", weight: 1.08, payout: 1150, from: depotLocations[5], to: depotLocations[0] }
+        ];
+
+        function renderJobsList() {
+            const list = document.getElementById('jobs-list');
+            list.innerHTML = '';
+
+            availableJobs.forEach(job => {
+                const dist = Math.round(Math.hypot(job.to.x - job.from.x, job.to.z - job.from.z));
+                const card = document.createElement('div');
+                card.className = "bg-slate-800/90 border border-slate-700 hover:border-sky-500 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition";
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-white text-sm">${job.title}</span>
+                            <span class="text-[11px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-semibold">${dist}m</span>
+                        </div>
+                        <div class="text-xs text-slate-400 mt-0.5">${job.cargo}</div>
+                        <div class="text-xs text-slate-300 mt-1">
+                            <span class="text-amber-400 font-semibold">Pickup:</span> ${job.from.name} &rarr;
+                            <span class="text-emerald-400 font-semibold">Drop:</span> ${job.to.name}
+                        </div>
+                    </div>
+                    <div class="flex sm:flex-col items-center sm:items-end justify-between gap-2">
+                        <span class="font-digital text-lg font-black text-emerald-400">$${job.payout.toLocaleString()}</span>
+                        <button class="accept-job-btn px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs cursor-pointer transition">
+                            Accept Job
+                        </button>
+                    </div>
+                `;
+                card.querySelector('.accept-job-btn').addEventListener('click', () => acceptJob(job));
+                list.appendChild(card);
+            });
+
+            const cancelBtn = document.getElementById('btn-cancel-job');
+            if (state.activeJob) {
+                cancelBtn.classList.remove('hidden');
+            } else {
+                cancelBtn.classList.add('hidden');
+            }
+        }
+
+        function acceptJob(job) {
+            state.activeJob = job;
+            state.jobStage = 'pickup';
+            trailer.attached = false;
+            trailer.visible = true;
+            trailer.cargoWeight = job.weight;
+            trailer.x = job.from.x;
+            trailer.z = job.from.z;
+            trailer.heading = 0;
+            trailer.mesh.position.set(trailer.x, 0, trailer.z);
+            trailer.mesh.rotation.y = 0;
+            trailer.mesh.visible = true;
+
+            targetBeacon.position.set(job.from.x, 0, job.from.z);
+            targetBeacon.visible = true;
+            beaconRing.material.color.setHex(0xfacc15);
+
+            document.getElementById('jobs-modal').classList.add('hidden');
+            document.getElementById('jobs-modal').classList.remove('flex');
+            document.getElementById('mission-title').innerText = job.title;
+            document.getElementById('mission-desc').innerText = `Drive to ${job.from.name} and press [T] to hitch trailer.`;
+            showToast(`📋 Contract accepted! Head to ${job.from.name}.`);
+        }
+
+        function toggleHitch() {
+            if (!trailer.visible) {
+                showToast("No trailer spawned. Open Freight Market to accept a job!");
+                return;
+            }
+
+            if (trailer.attached) {
+                trailer.attached = false;
+                document.getElementById('hitch-text').innerText = "Attach Trailer";
+                soundEngine.playHitch();
+                showToast("🔓 Trailer unhitched.");
+                return;
+            }
+
+            const kingpinOffset = -2.2;
+            const hitchX = truck.x + Math.sin(truck.heading) * kingpinOffset;
+            const hitchZ = truck.z + Math.cos(truck.heading) * kingpinOffset;
+            const dist = Math.hypot(hitchX - trailer.x, hitchZ - trailer.z);
+
+            if (dist <= CONFIG.hitchDistance) {
+                trailer.attached = true;
+                document.getElementById('hitch-text').innerText = "Detach Trailer";
+                soundEngine.playHitch();
+
+                if (state.activeJob && state.jobStage === 'pickup') {
+                    state.jobStage = 'deliver';
+                    const dest = state.activeJob.to;
+                    targetBeacon.position.set(dest.x, 0, dest.z);
+                    beaconRing.material.color.setHex(0x10b981);
+                    document.getElementById('mission-desc').innerText = `Deliver cargo to ${dest.name}.`;
+                    showToast(`🔗 Trailer coupled! Deliver to ${dest.name}.`);
+                } else {
+                    showToast("🔗 Trailer coupled!");
+                }
+            } else {
+                showToast(`Back your fifth-wheel closer to the trailer (${Math.round(dist)}m away).`);
+            }
+        }
+
+        function completeDelivery() {
+            const job = state.activeJob;
+            const conditionBonus = Math.round((state.health / 100) * 200);
+            const totalEarned = job.payout + conditionBonus;
+
+            state.money += totalEarned;
+            state.deliveries += 1;
+            state.activeJob = null;
+            state.jobStage = 'none';
+
+            trailer.attached = false;
+            trailer.visible = false;
+            trailer.mesh.visible = false;
+            targetBeacon.visible = false;
+
+            document.getElementById('hitch-text').innerText = "Attach Trailer";
+            document.getElementById('mission-title').innerText = "Delivery Complete!";
+            document.getElementById('mission-desc').innerText = "Open Freight Market for your next haul.";
+
+            soundEngine.playSuccess();
+            showToast(`🎉 Delivered! Earned $${totalEarned.toLocaleString()} (incl. $${conditionBonus} safety bonus)`);
+        }
+
+        // ==========================================
+        // 10. HUD, MINIMAP, TOASTS & CONTROLS
+        // ==========================================
+        function showToast(msg) {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            el.className = "bg-slate-900/95 border border-sky-400/50 text-white text-xs md:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xl transition-opacity duration-300";
+            el.innerText = msg;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3200);
+        }
+
+        function updateHUD() {
+            const kmh = Math.round(Math.abs(truck.speed) * 3.6);
+            document.getElementById('speed-display').innerText = kmh;
+
+            let gear = 'N';
+            if (truck.speed < -0.2) gear = 'R';
+            else if (kmh > 0 && kmh <= 18) gear = '1';
+            else if (kmh <= 36) gear = '2';
+            else if (kmh <= 56) gear = '3';
+            else if (kmh <= 78) gear = '4';
+            else if (kmh > 78) gear = '5';
+            document.getElementById('gear-display').innerText = gear;
+
+            document.getElementById('money-display').innerText = `$${Math.floor(state.money).toLocaleString()}`;
+            document.getElementById('deliveries-display').innerText = state.deliveries;
+
+            const fuelPct = Math.round(state.fuel);
+            document.getElementById('fuel-text').innerText = `${fuelPct}%`;
+            document.getElementById('fuel-bar').style.width = `${fuelPct}%`;
+
+            const hpPct = Math.round(state.health);
+            document.getElementById('health-text').innerText = `${hpPct}%`;
+            const hpBar = document.getElementById('health-bar');
+            hpBar.style.width = `${hpPct}%`;
+            hpBar.className = `h-full transition-all duration-150 ${hpPct > 50 ? 'bg-emerald-400' : hpPct > 25 ? 'bg-amber-400' : 'bg-rose-500'}`;
+
+            // GPS Compass & Distance
+            if (state.activeJob) {
+                const target = state.jobStage === 'pickup' ? state.activeJob.from : state.activeJob.to;
+                const dx = target.x - truck.x;
+                const dz = target.z - truck.z;
+                const dist = Math.round(Math.hypot(dx, dz));
+                document.getElementById('distance-display').innerText = `${dist} m`;
+
+                const targetAngle = Math.atan2(dx, dz);
+                const relAngle = targetAngle - truck.heading;
+                document.getElementById('gps-arrow').style.transform = `rotate(${-relAngle}rad)`;
+                document.getElementById('gps-hint').innerText = state.jobStage === 'pickup' ? `Pickup: ${target.name}` : `Drop: ${target.name}`;
+            } else {
+                document.getElementById('distance-display').innerText = `-- m`;
+                document.getElementById('gps-hint').innerText = "Open Freight Market to start";
+            }
+
+            drawMinimap();
+        }
+
+        function drawMinimap() {
+            const mm = document.getElementById('minimap-canvas');
+            if (!mm) return;
+            const ctx = mm.getContext('2d');
+            const w = mm.width;
+            const h = mm.height;
+            const scale = 0.22;
+
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.save();
+            ctx.translate(w / 2, h / 2);
+
+            // Roads on radar
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 4;
+            [-240, 0, 240].forEach(c => {
+                const rx = (c - truck.x) * scale;
+                const rz = (c - truck.z) * scale;
+                ctx.beginPath();
+                ctx.moveTo(rx, -100);
+                ctx.lineTo(rx, 100);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(-100, rz);
+                ctx.lineTo(100, rz);
+                ctx.stroke();
+            });
+
+            // Service Plazas (Green dots)
+            ctx.fillStyle = '#10b981';
+            serviceStations.forEach(st => {
+                ctx.beginPath();
+                ctx.arc((st.x - truck.x) * scale, (st.z - truck.z) * scale, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Active Job Target (Amber/Cyan dot)
+            if (state.activeJob) {
+                const target = state.jobStage === 'pickup' ? state.activeJob.from : state.activeJob.to;
+                ctx.fillStyle = state.jobStage === 'pickup' ? '#facc15' : '#38bdf8';
+                ctx.beginPath();
+                ctx.arc((target.x - truck.x) * scale, (target.z - truck.z) * scale, 4.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Player Truck Arrow
+            ctx.rotate(-truck.heading);
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(0, 5);
+            ctx.lineTo(-3.5, -4);
+            ctx.lineTo(3.5, -4);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function toggleLights() {
+            state.lightsOn = !state.lightsOn;
+            truck.headlights.forEach(l => l.visible = state.lightsOn);
+            showToast(state.lightsOn ? "Headlights ON" : "Headlights OFF");
+        }
+
+        function cycleCamera() {
+            state.cameraMode = (state.cameraMode + 1) % 3;
+            const labels = ["Chase Cam", "Cab View", "Parking Cam"];
+            document.getElementById('cam-text').innerText = labels[state.cameraMode];
+            showToast(`🎥 Camera: ${labels[state.cameraMode]}`);
+        }
+
+        function setupControls() {
+            window.addEventListener('keydown', e => {
+                const code = e.code;
+                if (code === 'KeyW' || code === 'ArrowUp') keys.forward = true;
+                if (code === 'KeyS' || code === 'ArrowDown') keys.backward = true;
+                if (code === 'KeyA' || code === 'ArrowLeft') keys.left = true;
+                if (code === 'KeyD' || code === 'ArrowRight') keys.right = true;
+                if (code === 'Space') keys.brake = true;
+                if (code === 'KeyT') toggleHitch();
+                if (code === 'KeyC') cycleCamera();
+                if (code === 'KeyL') toggleLights();
+                if (code === 'KeyH') soundEngine.playHorn();
+            });
+
+            window.addEventListener('keyup', e => {
+                const code = e.code;
+                if (code === 'KeyW' || code === 'ArrowUp') keys.forward = false;
+                if (code === 'KeyS' || code === 'ArrowDown') keys.backward = false;
+                if (code === 'KeyA' || code === 'ArrowLeft') keys.left = false;
+                if (code === 'KeyD' || code === 'ArrowRight') keys.right = false;
+                if (code === 'Space') keys.brake = false;
+            });
+
+            // Mouse Orbit Drag on Canvas
+            canvas.addEventListener('mousedown', e => {
+                state.isDraggingCam = true;
+                state.lastMouseX = e.clientX;
+                state.lastMouseY = e.clientY;
+            });
+            window.addEventListener('mousemove', e => {
+                if (!state.isDraggingCam) return;
+                const dx = e.clientX - state.lastMouseX;
+                const dy = e.clientY - state.lastMouseY;
+                state.camYawOffset -= dx * 0.007;
+                state.camPitchOffset = Math.max(0.05, Math.min(1.1, state.camPitchOffset + dy * 0.005));
+                state.lastMouseX = e.clientX;
+                state.lastMouseY = e.clientY;
+            });
+            window.addEventListener('mouseup', () => {
+                state.isDraggingCam = false;
+            });
+
+            // Touch Controls
+            const bindTouch = (id, keyName) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.addEventListener('touchstart', e => { e.preventDefault(); keys[keyName] = true; el.classList.add('active'); });
+                el.addEventListener('touchend', e => { e.preventDefault(); keys[keyName] = false; el.classList.remove('active'); });
+                el.addEventListener('mousedown', () => { keys[keyName] = true; });
+                el.addEventListener('mouseup', () => { keys[keyName] = false; });
+            };
+            bindTouch('touch-left', 'left');
+            bindTouch('touch-right', 'right');
+            bindTouch('touch-gas', 'forward');
+            bindTouch('touch-brake', 'backward');
+
+            // HUD Buttons
+            document.getElementById('btn-start-game').addEventListener('click', () => {
+                document.getElementById('start-modal').classList.add('hidden');
+                state.started = true;
+                soundEngine.init();
+                showToast("🚛 Engine started! Open Freight Market to pick a haul.");
+            });
+
+            document.getElementById('btn-jobs').addEventListener('click', () => {
+                renderJobsList();
+                const modal = document.getElementById('jobs-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            });
+
+            document.getElementById('close-jobs-modal').addEventListener('click', () => {
+                const modal = document.getElementById('jobs-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            });
+
+            document.getElementById('btn-cancel-job').addEventListener('click', () => {
+                state.activeJob = null;
+                state.jobStage = 'none';
+                trailer.attached = false;
+                trailer.visible = false;
+                trailer.mesh.visible = false;
+                targetBeacon.visible = false;
+                document.getElementById('hitch-text').innerText = "Attach Trailer";
+                document.getElementById('mission-title').innerText = "No Active Contract";
+                document.getElementById('mission-desc').innerText = "Open Freight Market to pick a job.";
+                const modal = document.getElementById('jobs-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                showToast("Contract abandoned.");
+            });
+
+            document.getElementById('btn-hitch').addEventListener('click', toggleHitch);
+            document.getElementById('btn-camera').addEventListener('click', cycleCamera);
+            document.getElementById('btn-lights').addEventListener('click', toggleLights);
+            document.getElementById('btn-audio').addEventListener('click', () => soundEngine.toggle());
+            document.getElementById('btn-horn').addEventListener('click', () => soundEngine.playHorn());
+
+            window.addEventListener('resize', () => {
+                if (!camera || !renderer) return;
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        // ==========================================
+        // 11. MAIN ANIMATION LOOP
+        // ==========================================
+        let lastTime = 0;
+        let hudAccumulator = 0;
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min((now - lastTime) / 1000, 0.05);
+            lastTime = now;
+
+            updatePhysics(dt);
+            updateTraffic(dt);
+            updateAmbientLife(dt, now);
+            updateCamera();
+
+            if (targetBeacon && targetBeacon.visible) {
+                beaconRing.rotation.z += dt * 1.8;
+            }
+
+            hudAccumulator += dt;
+            if (hudAccumulator >= 0.08) {
+                updateHUD();
+                hudAccumulator = 0;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // ==========================================
+        // 12. RESILIENT THREE.JS LOADER & BOOTSTRAP
+        // ==========================================
+        function loadScript(src) {
+            return new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = src;
+                s.onload = resolve;
+                s.onerror = reject;
+                document.head.appendChild(s);
+            });
+        }
+
+        async function ensureThreeAndBoot() {
+            if (typeof THREE === 'undefined') {
+                const fallbacks = [
+                    'https://unpkg.com/three@0.128.0/build/three.min.js',
+                    'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js'
+                ];
+                for (const url of fallbacks) {
+                    try {
+                        await loadScript(url);
+                        if (typeof THREE !== 'undefined') break;
+                    } catch (err) {
+                        console.warn('Fallback Three.js CDN failed:', url);
+                    }
+                }
+            }
+
+            if (typeof THREE === 'undefined') {
+                showToast("⚠️ Unable to load 3D engine. Check network connection.");
+                return;
+            }
+
+            initThreeScene();
+            buildEnvironment();
+            buildTruckAndTrailer();
+            spawnTraffic();
+            spawnPedestrians();
+            spawnSkyLife();
+            setupControls();
+
+            lastTime = performance.now();
+            requestAnimationFrame(animate);
+        }
+
+        window.onload = function () {
+            ensureThreeAndBoot();
+        };
+    </script>
+</body>
+</html>
